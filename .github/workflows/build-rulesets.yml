@@ -1,0 +1,45 @@
+name: 自动编译规则集 (.srs & .yaml)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "net/**.list"
+      - "scripts/build_rulesets.py"
+      - ".github/workflows/build-rulesets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 安装官方 sing-box
+        run: |
+          set -euo pipefail
+          SB_VER="1.11.4"
+          curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v${SB_VER}/sing-box-${SB_VER}-linux-amd64.tar.gz" -o /tmp/sb.tar.gz
+          tar -xzf /tmp/sb.tar.gz -C /tmp
+          sudo install -m 755 "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" /usr/local/bin/sing-box
+          sing-box version
+
+      - name: 编译 net/*.list 为 .srs 与 .yaml
+        run: python3 scripts/build_rulesets.py
+
+      - name: 提交变更产物
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add net/*.srs net/*.yaml
+          if git diff --cached --quiet; then
+            echo "产物无变化，无需提交"
+          else
+            git commit -m "build: 📦 自动编译同步 sing-box (.srs) 与 Clash (.yaml) 规则集"
+            git push
+          fi
